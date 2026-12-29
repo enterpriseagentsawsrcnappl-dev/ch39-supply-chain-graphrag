@@ -1,0 +1,24 @@
+# Local stack: the API plus PostgreSQL 16 with pgvector (demo database password is local-only).
+# Run: docker compose up --build   then open http://localhost:19039/docs
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: supplygraph
+      POSTGRES_PASSWORD: supplygraph-local
+      POSTGRES_DB: supplygraph
+    ports: ["25039:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U supplygraph -d supplygraph"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: .
+    environment:
+      SUPGRAPH_DATABASE_URL: postgresql://supplygraph:supplygraph-local@postgres:5432/supplygraph
+      SUPGRAPH_MODEL_PROVIDER: offline
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["19039:8000"]
