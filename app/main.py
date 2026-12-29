@@ -23,8 +23,7 @@ app = FastAPI(
     title="Supply Chain GraphRAG Assistant (ch39)",
     version="0.1.0",
     description="Answers supply-risk questions from a supplier-part graph and attaches the supporting report "
-                "passage to each path. Flags answers with no graph path or no passage. "
-                "PRD: PRD-CH39-SUPPLY-CHAIN-GRAPHRAG.",
+                "passage to each path. Flags answers with no graph path or no passage.",
 )
 
 

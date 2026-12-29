@@ -4,8 +4,6 @@ A retrieval assistant for automotive supply-risk questions. It walks a synthetic
 to find which suppliers feed a part or assembly, attaches the supporting report passage to each path, and
 flags any answer that has no graph path or no passage. A weekly summary runs without a user. All data is synthetic.
 
-PRD: [PRD-CH39-SUPPLY-CHAIN-GRAPHRAG](../../../PRDs/PRD-CH39-SUPPLY-CHAIN-GRAPHRAG.md)
-
 ## Architecture
 
 ```
@@ -20,7 +18,7 @@ Store: MemoryStore (tests) / PostgresStore (compose); nodes, edges, documents, s
 
 Edge meaning: `supplier -supplies-> part`, `part -component_of-> assembly`, `assembly -built_at-> plant`.
 
-The agent is a plain loop (no LangGraph): there is no approval gate in this PRD.
+The agent is a plain loop (no LangGraph): there is no approval gate.
 
 ## Endpoints
 
@@ -50,6 +48,60 @@ Roles: `supply-planner` (ask, read, weekly summary), `procurement-analyst` (ask,
 | `risk.ask` | question answer with paths, passages and flags |
 | `summary.weekly` | weekly supplier summary |
 
+## Architecture and flow diagrams
+
+Short forms are below. Full versions are in `docs/`.
+
+```mermaid
+flowchart LR
+    Client["HTTP client"] --> API["app/main.py routes"]
+    Host["MCP host"] --> MCP["app/mcp_server.py tools"]
+    API --> Agent["app/agent.py RetrievalAgent"]
+    MCP --> Agent
+    Agent --> Tools["app/tools.py authorize and graph walk"]
+    Tools --> Store["app/store.py Store"]
+```
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant API as app/main.py
+    participant A as RetrievalAgent
+    participant S as Store
+    C->>API: POST /v1/questions (X-Role)
+    API->>A: answer(role, question)
+    A->>S: graph paths and passages
+    A-->>API: answer, paths, flags
+    API-->>C: 200 AnswerOut
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> ParseTarget
+    ParseTarget --> GraphWalk: target found
+    GraphWalk --> FetchPassages: paths found
+    FetchPassages --> Answered
+    FetchPassages --> Flagged: no passage
+    ParseTarget --> Flagged: no target
+    GraphWalk --> Flagged: no graph path
+```
+
+```mermaid
+sequenceDiagram
+    participant Host as MCP host
+    participant Srv as app/mcp_server.py
+    participant Tools as app/tools.py
+    Host->>Srv: risk.ask (role, question)
+    Srv->>Tools: agent reads via tools
+    Tools-->>Srv: allowed or PermissionError
+    Srv-->>Host: answer or tool error
+```
+
+- [Architecture](docs/architecture.md)
+- [Request flow](docs/request-flow.md)
+- [Agentic flow](docs/agentic-flow.md)
+- [MCP and agent invocations](docs/mcp-agent-invocations.md)
+
 ## Run with Docker Compose
 
 ```
@@ -59,7 +111,7 @@ curl -X POST -H 'X-Role: supply-planner' -H 'Content-Type: application/json' \
   -d '{"question":"Which suppliers feed the brake assembly?"}' http://localhost:19039/v1/questions
 ```
 
-Postgres (pgvector image; the PRD's retrieval runs on the graph and documents here, so no vector column is used) listens on port 25039.
+Postgres (pgvector image; retrieval runs on the graph and documents here, so no vector column is used) listens on port 25039.
 The demo database password in `docker-compose.yml` is local only.
 
 ## Tests
@@ -71,7 +123,7 @@ python -m pytest -q tests/unit --cov=app --cov-report=term
 Measured: **27 passed**. Line coverage of `app/`: **86%** overall; **91%** excluding `app/aws.py`
 (AWS adapters, excluded by convention; no unit tests).
 
-PRD acceptance criteria covered by tests:
+Acceptance criteria covered by tests:
 - on 40 test questions the dependency path matches the reference for at least 85%
   (`test_forty_test_questions_match_reference_paths_at_least_85_percent`; the reference was written by hand, and the rule-based walk matches all 40)
 - each answer shows a path and a passage, or says which is missing (`test_each_answer_shows_path_and_passage`, `test_missing_passage_is_flagged`)
